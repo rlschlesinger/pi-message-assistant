@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Assistant">
+<title>Pi Assistant</title>
+<style>
+  :root {
+    --bg: #000;
+    --bg2: #1c1c1e;
+    --bg3: #2c2c2e;
+    --border: #38383a;
+    --text: #fff;
+    --text2: #ebebf5cc;
+    --text3: #ebebf599;
+    --accent: #0a84ff;
+    --green: #30d158;
+    --yellow: #ffd60a;
+    --red: #ff453a;
+    --orange: #ff9f0a;
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f2f2f7;
+      --bg2: #fff;
+      --bg3: #f2f2f7;
+      --border: #c6c6c8;
+      --text: #000;
+      --text2: #3c3c4399;
+      --text3: #3c3c4360;
+      --accent: #007aff;
+      --green: #34c759;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+  body { display: flex; flex-direction: column; overflow: hidden; }
+
+  /* Header */
+  .header {
+    padding: calc(var(--safe-top) + 12px) 20px 12px;
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .header h1 { font-size: 17px; font-weight: 600; }
+  .header .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 2s infinite; }
+  .header .status-dot.offline { background: var(--red); animation: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+  /* Tab bar */
+  .tabbar {
+    display: flex; background: var(--bg2); border-top: 1px solid var(--border);
+    padding: 8px 0 calc(var(--safe-bottom) + 8px);
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+  }
+  .tab {
+    flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    font-size: 10px; color: var(--text3); padding: 4px 0; cursor: pointer; border: none; background: none;
+    transition: color .2s;
+  }
+  .tab.active { color: var(--accent); }
+  .tab svg { width: 24px; height: 24px; }
+  .tab .badge {
+    position: absolute; top: 0; right: calc(50% - 22px);
+    background: var(--red); color: #fff; font-size: 10px; font-weight: 700;
+    min-width: 16px; height: 16px; border-radius: 8px; padding: 0 4px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tab { position: relative; }
+
+  /* Pages */
+  .pages { flex: 1; overflow: hidden; position: relative; }
+  .page { position: absolute; inset: 0; overflow-y: auto; padding: 16px 16px calc(90px + var(--safe-bottom)); display: none; }
+  .page.active { display: block; }
+
+  /* Cards */
+  .section { background: var(--bg2); border-radius: 12px; margin-bottom: 16px; overflow: hidden; }
+  .section-title { font-size: 13px; font-weight: 600; color: var(--text3); text-transform: uppercase; letter-spacing: .5px; padding: 0 16px; margin: 20px 0 8px; }
+  .item { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: flex-start; gap: 12px; }
+  .item:last-child { border-bottom: none; }
+  .item-content { flex: 1; min-width: 0; }
+  .item-title { font-size: 15px; line-height: 1.3; }
+  .item-meta { font-size: 12px; color: var(--text3); margin-top: 2px; }
+  .item-action { flex-shrink: 0; }
+
+  /* Priority badges */
+  .badge-high { color: var(--red); font-size: 11px; font-weight: 700; }
+  .badge-medium { color: var(--orange); font-size: 11px; font-weight: 700; }
+  .badge-low { color: var(--text3); font-size: 11px; }
+
+  /* Checkboxes */
+  .check-btn {
+    width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--border);
+    background: none; cursor: pointer; flex-shrink: 0; margin-top: 2px;
+    display: flex; align-items: center; justify-content: center; transition: all .15s;
+  }
+  .check-btn:active { transform: scale(.9); }
+  .check-btn.done { background: var(--green); border-color: var(--green); }
+  .check-btn.done::after { content: '✓'; color: #fff; font-size: 13px; font-weight: 700; }
+
+  /* Stats row */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat { background: var(--bg2); border-radius: 12px; padding: 14px 10px; text-align: center; }
+  .stat-num { font-size: 28px; font-weight: 700; line-height: 1; }
+  .stat-label { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+  /* Messages */
+  .msg-sender { font-size: 12px; font-weight: 600; color: var(--accent); }
+  .msg-content { font-size: 14px; margin-top: 2px; line-height: 1.4; }
+  .msg-summary { font-size: 12px; color: var(--green); margin-top: 4px; font-style: italic; }
+  .msg-time { font-size: 11px; color: var(--text3); }
+
+  /* Summary */
+  .summary-text { font-size: 15px; line-height: 1.6; white-space: pre-wrap; color: var(--text2); padding: 16px; }
+
+  /* Buttons */
+  .btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 10px;
+    padding: 10px 20px; font-size: 15px; font-weight: 600; cursor: pointer; width: 100%;
+    transition: opacity .15s;
+  }
+  .btn:active { opacity: .7; }
+  .btn-ghost { background: var(--bg3); color: var(--text); }
+  .btn-sm { padding: 6px 14px; font-size: 13px; width: auto; }
+
+  /* Forms */
+  .input-group { background: var(--bg2); border-radius: 12px; padding: 0 16px; margin-bottom: 12px; }
+  .input-group input, .input-group select {
+    width: 100%; padding: 14px 0; font-size: 16px; background: none; border: none; color: var(--text);
+    border-bottom: 1px solid var(--border); outline: none;
+  }
+  .input-group input:last-child, .input-group select:last-child { border-bottom: none; }
+  .input-group select option { background: var(--bg2); }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 40px 20px; color: var(--text3); }
+  .empty-icon { font-size: 40px; margin-bottom: 8px; }
+
+  /* Live indicator */
+  .live-tag { font-size: 10px; background: var(--green); color: #000; border-radius: 4px; padding: 1px 5px; font-weight: 700; }
+  .offline-tag { font-size: 10px; background: var(--red); color: #fff; border-radius: 4px; padding: 1px 5px; font-weight: 700; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: calc(80px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px);
+    background: var(--bg3); color: var(--text); padding: 10px 20px; border-radius: 20px;
+    font-size: 14px; font-weight: 500; opacity: 0; transition: all .3s; z-index: 999; white-space: nowrap;
+    border: 1px solid var(--border); backdrop-filter: blur(10px);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Pi Assistant</h1>
+  <div style="display:flex;align-items:center;gap:8px">
+    <span id="live-tag" class="offline-tag">OFFLINE</span>
+    <div id="status-dot" class="status-dot offline"></div>
+  </div>
+</div>
+
+<div class="pages">
+  <!-- Dashboard -->
+  <div class="page active" id="page-dash">
+    <div class="stats">
+      <div class="stat"><div class="stat-num" id="stat-todos">–</div><div class="stat-label">Todos</div></div>
+      <div class="stat"><div class="stat-num" id="stat-reminders">–</div><div class="stat-label">Reminders</div></div>
+      <div class="stat"><div class="stat-num" id="stat-events">–</div><div class="stat-label">Events</div></div>
+      <div class="stat"><div class="stat-num" id="stat-msgs">–</div><div class="stat-label">Messages</div></div>
+    </div>
+
+    <div class="section-title">Recent Activity</div>
+    <div class="section" id="dash-activity">
+      <div class="item"><div class="item-content"><div class="item-meta">Loading...</div></div></div>
+    </div>
+
+    <div class="section-title">Today's Summary</div>
+    <div class="section">
+      <div id="dash-summary" class="summary-text">Loading...</div>
+      <div style="padding:0 16px 16px">
+        <button class="btn btn-ghost btn-sm" onclick="generateSummary()">Generate Summary</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Messages -->
+  <div class="page" id="page-messages">
+    <div class="section-title">Incoming Messages</div>
+    <div class="section" id="messages-list">
+      <div class="item"><div class="item-content"><div class="item-meta">Loading...</div></div></div>
+    </div>
+  </div>
+
+  <!-- Todos -->
+  <div class="page" id="page-todos">
+    <div class="input-group">
+      <input type="text" id="new-todo" placeholder="Add a todo..." onkeydown="if(event.key==='Enter')addTodo()">
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px">
+      <select id="todo-priority" style="background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:14px">
+        <option value="medium">Medium priority</option>
+        <option value="high">High priority</option>
+        <option value="low">Low priority</option>
+      </select>
+      <input type="date" id="todo-due" style="background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px;font-size:14px">
+    </div>
+    <button class="btn" onclick="addTodo()" style="margin-bottom:16px">Add Todo</button>
+    <div class="section-title">Open</div>
+    <div class="section" id="todos-list">
+      <div class="item"><div class="item-content"><div class="item-meta">Loading...</div></div></div>
+    </div>
+  </div>
+
+  <!-- Reminders -->
+  <div class="page" id="page-reminders">
+    <div class="input-group">
+      <input type="text" id="new-reminder" placeholder="Reminder text..." onkeydown="if(event.key==='Enter')addReminder()">
+      <input type="datetime-local" id="reminder-at">
+    </div>
+    <button class="btn" onclick="addReminder()" style="margin-bottom:16px">Add Reminder</button>
+    <div class="section-title">Upcoming</div>
+    <div class="section" id="reminders-list">
+      <div class="item"><div class="item-content"><div class="item-meta">Loading...</div></div></div>
+    </div>
+  </div>
+
+  <!-- Events -->
+  <div class="page" id="page-events">
+    <div class="section-title">Upcoming Events</div>
+    <div class="section" id="events-list">
+      <div class="item"><div class="item-content"><div class="item-meta">Loading...</div></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- Tab bar -->
+<nav class="tabbar">
+  <button class="tab active" onclick="switchTab('dash', this)">
+    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>
+    Home
+  </button>
+  <button class="tab" onclick="switchTab('messages', this)" id="tab-messages">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+    Messages
+  </button>
+  <button class="tab" onclick="switchTab('todos', this)" id="tab-todos">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>
+    Todos
+  </button>
+  <button class="tab" onclick="switchTab('reminders', this)" id="tab-reminders">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+    Reminders
+  </button>
+  <button class="tab" onclick="switchTab('events', this)" id="tab-events">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+    Events
+  </button>
+</nav>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';  // same origin
+let sse = null;
+let currentTab = 'dash';
+
+// ── Utilities ────────────────────────────────────────────────────────────────
+
+function $(id) { return document.getElementById(id); }
+
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleDateString('en-US', {month:'short',day:'numeric',year:'numeric'});
+}
+
+function fmtDateTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString('en-US', {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+}
+
+function fmtTimeAgo(iso) {
+  const diff = Date.now() - new Date(iso + (iso.endsWith('Z') ? '' : 'Z'));
+  const m = Math.floor(diff/60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m}m ago`;
+  const h = Math.floor(m/60);
+  if (h < 24) return `${h}h ago`;
+  return `${Math.floor(h/24)}d ago`;
+}
+
+function toast(msg, duration=2500) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), duration);
+}
+
+async function api(path, opts={}) {
+  const res = await fetch(API + path, opts);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// ── SSE ──────────────────────────────────────────────────────────────────────
+
+function connectSSE() {
+  if (sse) sse.close();
+  sse = new EventSource('/api/events/stream');
+  sse.onopen = () => setOnline(true);
+  sse.onerror = () => { setOnline(false); setTimeout(connectSSE, 3000); };
+  sse.onmessage = (e) => {
+    const data = JSON.parse(e.data);
+    handleSSE(data);
+  };
+}
+
+function setOnline(on) {
+  $('status-dot').className = 'status-dot' + (on ? '' : ' offline');
+  $('live-tag').className = on ? 'live-tag' : 'offline-tag';
+  $('live-tag').textContent = on ? 'LIVE' : 'OFFLINE';
+}
+
+function handleSSE(data) {
+  if (data.type === 'message_received' || data.type === 'message_processed') {
+    loadMessages();
+    loadStats();
+    if (data.type === 'message_processed') {
+      toast(`Processed: ${data.summary || 'message'}`);
+      loadTodos();
+      loadReminders();
+      loadEvents();
+      loadDashActivity();
+    }
+  }
+  if (data.type === 'todo_created' || data.type === 'todo_completed') loadTodos();
+  if (data.type === 'summary_generated') loadDashSummary();
+  if (data.type === 'processing_complete') {
+    toast(`Processed ${data.processed} message(s)`);
+    loadAll();
+  }
+}
+
+// ── Tab switching ────────────────────────────────────────────────────────────
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  $('page-' + name).classList.add('active');
+  btn.classList.add('active');
+  currentTab = name;
+
+  // Load data for the active tab
+  if (name === 'dash') { loadStats(); loadDashActivity(); loadDashSummary(); }
+  if (name === 'messages') loadMessages();
+  if (name === 'todos') loadTodos();
+  if (name === 'reminders') loadReminders();
+  if (name === 'events') loadEvents();
+}
+
+// ── Data loaders ──────────────────────────────────────────────────────────────
+
+async function loadStats() {
+  try {
+    const s = await api('/api/stats');
+    $('stat-todos').textContent = s.open_todos;
+    $('stat-reminders').textContent = s.open_reminders;
+    $('stat-events').textContent = s.upcoming_events;
+    $('stat-msgs').textContent = s.total_messages;
+  } catch(e) {}
+}
+
+async function loadDashActivity() {
+  try {
+    const msgs = await api('/api/messages?limit=5');
+    const el = $('dash-activity');
+    if (!msgs.length) {
+      el.innerHTML = '<div class="item"><div class="item-content"><div class="item-meta">No messages yet</div></div></div>';
+      return;
+    }
+    el.innerHTML = msgs.map(m => `
+      <div class="item">
+        <div class="item-content">
+          <div class="msg-sender">${esc(m.sender)}</div>
+          <div class="msg-content">${esc(m.content.slice(0,120))}${m.content.length>120?'…':''}</div>
+          ${m.brief_summary ? `<div class="msg-summary">→ ${esc(m.brief_summary)}</div>` : ''}
+          <div class="msg-time">${fmtTimeAgo(m.received_at)}</div>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+async function loadDashSummary() {
+  try {
+    const s = await api('/api/summary');
+    const el = $('dash-summary');
+    el.textContent = s.content || (s.message || 'No summary yet.');
+  } catch(e) {}
+}
+
+async function loadMessages() {
+  try {
+    const msgs = await api('/api/messages?limit=50');
+    const el = $('messages-list');
+    if (!msgs.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">💬</div>No messages yet.<br><small>Set up iPhone Shortcuts to send messages here.</small></div>';
+      return;
+    }
+    el.innerHTML = msgs.map(m => `
+      <div class="item">
+        <div class="item-content">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <div class="msg-sender">${esc(m.sender)}</div>
+            <div class="msg-time">${fmtTimeAgo(m.received_at)}</div>
+          </div>
+          <div class="msg-content">${esc(m.content)}</div>
+          ${m.brief_summary ? `<div class="msg-summary">→ ${esc(m.brief_summary)}</div>` : ''}
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+async function loadTodos() {
+  try {
+    const todos = await api('/api/todos');
+    const el = $('todos-list');
+    if (!todos.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">✅</div>All caught up!</div>';
+      return;
+    }
+    el.innerHTML = todos.map(t => `
+      <div class="item" id="todo-${t.id}">
+        <button class="check-btn" onclick="completeTodo(${t.id})"></button>
+        <div class="item-content">
+          <div class="item-title">${esc(t.content)}</div>
+          <div class="item-meta">
+            <span class="badge-${t.priority}">${t.priority.toUpperCase()}</span>
+            ${t.due_date ? ` · Due ${fmtDate(t.due_date)}` : ''}
+          </div>
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+async function loadReminders() {
+  try {
+    const reminders = await api('/api/reminders');
+    const el = $('reminders-list');
+    if (!reminders.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">⏰</div>No reminders</div>';
+      return;
+    }
+    el.innerHTML = reminders.map(r => `
+      <div class="item" id="reminder-${r.id}">
+        <button class="check-btn" onclick="completeReminder(${r.id})"></button>
+        <div class="item-content">
+          <div class="item-title">${esc(r.content)}</div>
+          ${r.remind_at ? `<div class="item-meta">${fmtDateTime(r.remind_at)}</div>` : ''}
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+async function loadEvents() {
+  try {
+    const events = await api('/api/events');
+    const el = $('events-list');
+    if (!events.length) {
+      el.innerHTML = '<div class="empty"><div class="empty-icon">📅</div>No upcoming events</div>';
+      return;
+    }
+    el.innerHTML = events.map(e => `
+      <div class="item">
+        <div style="min-width:48px;text-align:center;padding-top:2px">
+          <div style="font-size:11px;color:var(--accent);font-weight:600">${new Date(e.start_time).toLocaleDateString('en-US',{month:'short'})}</div>
+          <div style="font-size:24px;font-weight:700;line-height:1">${new Date(e.start_time).getDate()}</div>
+        </div>
+        <div class="item-content">
+          <div class="item-title">${esc(e.title)}</div>
+          <div class="item-meta">
+            ${fmtDateTime(e.start_time)}
+            ${e.location ? ` · ${esc(e.location)}` : ''}
+          </div>
+          ${e.description ? `<div class="item-meta">${esc(e.description.slice(0,80))}</div>` : ''}
+        </div>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+// ── Actions ───────────────────────────────────────────────────────────────────
+
+async function completeTodo(id) {
+  const el = $('todo-' + id);
+  if (el) el.style.opacity = '.4';
+  try {
+    await api(`/api/todos/${id}/complete`, {method:'POST'});
+    toast('Todo completed ✓');
+    setTimeout(loadTodos, 400);
+    loadStats();
+  } catch(e) { toast('Error'); if(el) el.style.opacity = '1'; }
+}
+
+async function completeReminder(id) {
+  const el = $('reminder-' + id);
+  if (el) el.style.opacity = '.4';
+  try {
+    await api(`/api/reminders/${id}/complete`, {method:'POST'});
+    toast('Reminder done ✓');
+    setTimeout(loadReminders, 400);
+    loadStats();
+  } catch(e) { toast('Error'); if(el) el.style.opacity = '1'; }
+}
+
+async function addTodo() {
+  const content = $('new-todo').value.trim();
+  if (!content) return;
+  const priority = $('todo-priority').value;
+  const due_date = $('todo-due').value || null;
+  try {
+    await api('/api/todos', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({content, priority, due_date}),
+    });
+    $('new-todo').value = '';
+    $('todo-due').value = '';
+    toast('Todo added');
+    loadTodos();
+    loadStats();
+  } catch(e) { toast('Error adding todo'); }
+}
+
+async function addReminder() {
+  const content = $('new-reminder').value.trim();
+  if (!content) return;
+  const remind_at = $('reminder-at').value || null;
+  try {
+    await api('/api/reminders', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({content, remind_at}),
+    });
+    $('new-reminder').value = '';
+    $('reminder-at').value = '';
+    toast('Reminder added');
+    loadReminders();
+    loadStats();
+  } catch(e) { toast('Error adding reminder'); }
+}
+
+async function generateSummary() {
+  toast('Generating summary…', 5000);
+  try {
+    await api('/api/summary/generate', {method:'POST'});
+    setTimeout(loadDashSummary, 5000);
+  } catch(e) { toast('Error generating summary'); }
+}
+
+function loadAll() {
+  loadStats();
+  loadDashActivity();
+  loadDashSummary();
+  if (currentTab === 'messages') loadMessages();
+  if (currentTab === 'todos') loadTodos();
+  if (currentTab === 'reminders') loadReminders();
+  if (currentTab === 'events') loadEvents();
+}
+
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+
+connectSSE();
+loadAll();
+setInterval(loadAll, 30000);
+</script>
+</body>
+</html>
